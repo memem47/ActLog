@@ -16,12 +16,11 @@ input,textarea,select{width:100%;padding:11px;border:1px solid #c8d4e2;border-ra
 textarea{min-height:65px;resize:vertical}label{display:block;font-size:13px;margin-bottom:4px;color:#4c6079}
 .entry{padding:11px 0;border-bottom:1px solid #edf0f5;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .entry:last-child{border-bottom:0}
-.chart{display:flex;align-items:end;gap:5px;min-height:190px;border-bottom:1px solid #cdd7e5;padding-top:25px}
-.chart-col{min-width:0;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;height:190px}
-.bar{width:75%;min-width:3px;background:#357bc5;border-radius:5px 5px 0 0}
-.bar-zero{height:2px;background:#dbe2ed}
-.chart-col small{font-size:10px;white-space:nowrap;color:#63738a;margin-top:6px}
-.chart-col span{font-size:10px;color:#475569;white-space:nowrap}
+.chart{overflow-x:auto;max-width:100%;padding:4px 0}
+.chart svg{display:block;min-width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px}
+.legend-item{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#46566b}
+.legend-color{width:11px;height:11px;border-radius:2px;flex:none}
 #summary{font-weight:650;margin-bottom:8px}
 .manage-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #eee}
 #manage{margin-top:12px}
@@ -31,7 +30,7 @@ textarea{min-height:65px;resize:vertical}label{display:block;font-size:13px;marg
 #message.error{background:#fceaea;color:#9a3030}
 @media(min-width:650px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style></head><body>
-<header><h1>ActLog</h1><span style="font-size:13px;opacity:.8">ローカル版 v1.1</span></header>
+<header><h1>ActLog</h1><span style="font-size:13px;opacity:.8">ローカル版 v1.2</span></header>
 <main>
 <div id="message" role="status">読み込み中...</div>
 <section class="panel"><div class="flex" style="justify-content:space-between"><h2>今日の活動</h2><span id="date" class="muted"></span></div>
@@ -41,8 +40,8 @@ textarea{min-height:65px;resize:vertical}label{display:block;font-size:13px;marg
 <section class="panel"><h2>学習・活動時間の推移</h2>
 <div class="chart-filters"><label for="period">期間</label><select id="period"><option value="7">直近7日</option><option value="30">直近30日</option></select>
 <label for="chartActivity">項目</label><select id="chartActivity"><option value="all">全項目</option></select></div>
-<p id="summary"></p><div id="chart" class="chart" aria-label="日別活動時間の棒グラフ"></div>
-<p class="muted">棒の高さはその日の合計時間です。グラフは今日までを表示します。</p>
+<p id="summary"></p><div id="chart" class="chart" role="img" aria-label="活動項目別の積み上げ棒グラフと日間の点線"></div><div id="legend" class="legend" aria-label="活動項目の色分け"></div>
+<p class="muted">1本の棒が1日の合計時間です。色は活動項目、点線は隣り合う日の同じ活動の境界を結びます。</p>
 </section>
 <section class="panel"><h2>メモ付きで記録</h2>
 <label for="select">活動</label><select id="select"></select>
@@ -124,27 +123,83 @@ function renderManage(){
 }
 function renderChart(){
  const days=Number($("period").value),choice=$("chartActivity").value;
- const byDate=new Map();
- for(const entry of stats){
-  if(choice!=="all"&&String(entry.activity_id)!==choice)continue;
-  byDate.set(entry.day,(byDate.get(entry.day)||0)+entry.minutes);
+ const visible=activities.filter(a=>choice==="all"||String(a.id)===choice);
+ const dates=[],base=new Date();base.setHours(12,0,0,0);
+ for(let n=days-1;n>=0;n--){
+   const d=new Date(base);d.setDate(d.getDate()-n);
+   dates.push(d.toLocaleDateString("sv-SE"));
  }
- const dates=[];
- const base=new Date();base.setHours(12,0,0,0);
- for(let n=days-1;n>=0;n--){const d=new Date(base);d.setDate(d.getDate()-n);dates.push(d.toLocaleDateString("sv-SE"))}
- const values=dates.map(d=>byDate.get(d)||0),total=values.reduce((a,b)=>a+b,0),max=Math.max(10,...values);
+ const dayMap=new Map(dates.map(d=>[d,new Map()]));
+ for(const entry of stats){
+   const m=dayMap.get(entry.day);
+   if(m&&visible.some(a=>a.id===entry.activity_id))
+     m.set(entry.activity_id,(m.get(entry.activity_id)||0)+entry.minutes);
+ }
+ const values=dates.map(d=>visible.map(a=>dayMap.get(d).get(a.id)||0));
+ const totals=values.map(row=>row.reduce((sum,n)=>sum+n,0));
+ const total=totals.reduce((sum,n)=>sum+n,0),max=Math.max(10,...totals);
  $("summary").textContent="合計 "+(total/60).toFixed(1)+"時間（"+total+"分） ／ 1日平均 "+Math.round(total/days)+"分";
- const chart=$("chart");chart.replaceChildren();
- dates.forEach((d,i)=>{
-  const col=node("div",undefined,"chart-col"),value=values[i];
-  const bar=node("div",undefined,value?"bar":"bar bar-zero");
-  bar.style.height=value?Math.max(3,value/max*142)+"px":"2px";
-  bar.title=d+" : "+value+"分";
-  const label=node("small",days===7?d.slice(5):String(Number(d.slice(8))));
-  if(days===7||i%5===0||i===days-1)col.append(node("span",value?String(value):""));
-  else col.append(node("span"," "));
-  col.append(bar,label);chart.append(col);
+ const palette=["#3877ba","#e38b3d","#4d9a74","#9165b8","#d26879","#50a9b7","#afa04c","#77889f","#b86eac","#836448"];
+ const colors=new Map(activities.map((a,i)=>[a.id,palette[i%palette.length]]));
+ const legend=$("legend");legend.replaceChildren();
+ visible.forEach(a=>{
+   const item=node("span",undefined,"legend-item"),swatch=node("span",undefined,"legend-color");
+   swatch.style.background=colors.get(a.id);item.append(swatch,node("span",a.name));
+   legend.append(item);
  });
+ const root=$("chart");root.replaceChildren();
+ const ns="http://www.w3.org/2000/svg";
+ function svgEl(tag,attrs={}){
+   const el=document.createElementNS(ns,tag);
+   for(const [key,val] of Object.entries(attrs))el.setAttribute(key,String(val));
+   return el;
+ }
+ const gap=days===7?28:13,barWidth=days===7?56:19;
+ const left=44,right=16,top=24,bottom=33,plotHeight=205;
+ const width=left+right+days*barWidth+(days-1)*gap,height=top+plotHeight+bottom;
+ const svg=svgEl("svg",{viewBox:`0 0 ${width} ${height}`,width, height,
+   "aria-label":days+"日分の活動時間の積み上げ棒グラフ"});
+ // Tick lines and labels use the same minute scale as the bars.
+ const ticks=4;
+ for(let i=0;i<=ticks;i++){
+   const val=Math.ceil(max/ticks*i),y=top+plotHeight-(max/ticks*i/max)*plotHeight;
+   svg.append(svgEl("line",{x1:left,y1:y,x2:width-right,y2:y,stroke:"#e1e7ef","stroke-width":1}));
+   const label=svgEl("text",{x:left-6,y:y+4,"text-anchor":"end","font-size":11,fill:"#59677b"});
+   label.textContent=String(val);svg.append(label);
+ }
+ const boundaries=[];
+ const bottoms=[];
+ dates.forEach((date,i)=>{
+   const x=left+i*(barWidth+gap),parts=values[i];let running=0;
+   const caps=[],bases=[];
+   parts.forEach((minutes,j)=>{
+     bases.push(running);
+     if(minutes>0){
+       const h=minutes/max*plotHeight,y=top+plotHeight-(running+minutes)/max*plotHeight;
+       const rect=svgEl("rect",{x,y,width:barWidth,height:h,fill:colors.get(visible[j].id)});
+       const title=svgEl("title");title.textContent=date+" "+visible[j].name+"："+minutes+"分";
+       rect.append(title);svg.append(rect);
+     }
+     running+=minutes;caps.push(running);
+   });
+   boundaries.push(caps);bottoms.push(bases);
+   const label=svgEl("text",{x:x+barWidth/2,y:height-11,"text-anchor":"middle","font-size":days===7?12:10,fill:"#60718b"});
+   label.textContent=days===7?date.slice(5):String(Number(date.slice(8)));
+   svg.append(label);
+ });
+ // Dashed connectors follow each colored segment's upper boundary between adjacent bars.
+ for(let i=0;i<dates.length-1;i++){
+   for(let j=0;j<visible.length;j++){
+     if(values[i][j]===0||values[i+1][j]===0)continue;
+     const y1=top+plotHeight-boundaries[i][j]/max*plotHeight;
+     const y2=top+plotHeight-boundaries[i+1][j]/max*plotHeight;
+     const x1=left+i*(barWidth+gap)+barWidth;
+     const x2=left+(i+1)*(barWidth+gap);
+     svg.append(svgEl("line",{x1,y1,x2,y2,stroke:colors.get(visible[j].id),
+       "stroke-width":1.8,"stroke-dasharray":"3 3","stroke-linecap":"round"}));
+   }
+ }
+ root.append(svg);
 }
 $("addActivity").onclick=()=>{const name=$("newActivity").value.trim();if(!name)return;act(async()=>{await post("/api/activities",{name});$("newActivity").value=""})};
 $("period").onchange=renderChart;
