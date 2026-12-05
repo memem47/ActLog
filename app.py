@@ -28,6 +28,14 @@ def connect():
 
 def initialize():
     DATA.mkdir(exist_ok=True)
+    backup_path = DATA / "actlog-before-minutes.sqlite3"
+    if DB.exists() and not backup_path.exists():
+        with connect() as old_db:
+            tables = {r[0] for r in old_db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            columns = {r[1] for r in old_db.execute("PRAGMA table_info(logs)")}
+            if "logs" in tables and "minutes" not in columns:
+                with sqlite3.connect(backup_path) as backup_db:
+                    old_db.backup(backup_db)
     with connect() as db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS activities (
@@ -45,12 +53,11 @@ def initialize():
         if db.execute("SELECT COUNT(*) FROM activities").fetchone()[0] == 0:
             db.executemany("INSERT INTO activities(name,sort_order) VALUES(?,?)",
                            [(name, i) for i, name in enumerate(DEFAULTS)])
-        else:
+        columns = {r[1] for r in db.execute("PRAGMA table_info(logs)")}
+        if "minutes" not in columns:
             for old, new in [("英単語", "リスニング"), ("プログラミング", "英作文")]:
                 if not db.execute("SELECT 1 FROM activities WHERE name=?", (new,)).fetchone():
                     db.execute("UPDATE activities SET name=? WHERE name=?", (new, old))
-        columns = {r[1] for r in db.execute("PRAGMA table_info(logs)")}
-        if "minutes" not in columns:
             db.execute("ALTER TABLE logs ADD COLUMN minutes INTEGER")
         db.execute("UPDATE logs SET minutes=quantity*10 WHERE minutes IS NULL")
 
