@@ -16,7 +16,7 @@ DATA = BASE / "data"
 DB = DATA / "actlog.sqlite3"
 HOST, PORT = "127.0.0.1", 8765
 LOCK = threading.RLock()
-DEFAULTS = ["英語音読", "リスニング", "AI学習", "英作文", "ゲーム開発", "読書", "運動"]
+DEFAULTS = ["英語音読", "リスニング", "AI学習", "英作文", "開発", "読書", "運動"]
 
 
 def connect():
@@ -60,6 +60,9 @@ def initialize():
                     db.execute("UPDATE activities SET name=? WHERE name=?", (new, old))
             db.execute("ALTER TABLE logs ADD COLUMN minutes INTEGER")
         db.execute("UPDATE logs SET minutes=quantity*10 WHERE minutes IS NULL")
+        # Rename the former default without modifying activity IDs or their logs.
+        if not db.execute("SELECT 1 FROM activities WHERE name=?", ("開発",)).fetchone():
+            db.execute("UPDATE activities SET name=? WHERE name=?", ("開発", "ゲーム開発"))
 
 
 def rows(sql, args=()):
