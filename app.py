@@ -6,7 +6,6 @@ import sqlite3
 import threading
 import webbrowser
 from datetime import datetime, timezone, timedelta
-from zoneinfo import ZoneInfo
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -108,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
                 ORDER BY l.timestamp DESC,l.id DESC LIMIT 500
             """))
         if path == "/api/stats":
-            first = (datetime.now(ZoneInfo("Asia/Tokyo")).date() - timedelta(days=29)).isoformat()
+            first = (datetime.now(timezone(timedelta(hours=9))).date() - timedelta(days=29)).isoformat()
             return self.send_json(rows("""
                 SELECT date(l.timestamp, '+9 hours') AS day,
                        l.activity_id, a.name AS activity, SUM(l.minutes) AS minutes
