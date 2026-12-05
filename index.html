@@ -15,17 +15,34 @@ button,input,textarea,select{font:inherit}button{padding:12px;border:0;border-ra
 input,textarea,select{width:100%;padding:11px;border:1px solid #c8d4e2;border-radius:9px}
 textarea{min-height:65px;resize:vertical}label{display:block;font-size:13px;margin-bottom:4px;color:#4c6079}
 .entry{padding:11px 0;border-bottom:1px solid #edf0f5;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.entry:last-child{border-bottom:0}.entry strong,.entry small{display:block}.entry small{color:#69798f;margin-top:4px}
+.entry:last-child{border-bottom:0}
+.chart{display:flex;align-items:end;gap:5px;min-height:190px;border-bottom:1px solid #cdd7e5;padding-top:25px}
+.chart-col{min-width:0;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;height:190px}
+.bar{width:75%;min-width:3px;background:#357bc5;border-radius:5px 5px 0 0}
+.bar-zero{height:2px;background:#dbe2ed}
+.chart-col small{font-size:10px;white-space:nowrap;color:#63738a;margin-top:6px}
+.chart-col span{font-size:10px;color:#475569;white-space:nowrap}
+#summary{font-weight:650;margin-bottom:8px}
+.manage-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #eee}
+#manage{margin-top:12px}
+.chart-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chart-filters select{width:auto;max-width:100%}.entry strong,.entry small{display:block}.entry small{color:#69798f;margin-top:4px}
 #message{padding:11px 14px;margin-bottom:14px;background:#e7f3e9;color:#27583a;border-radius:9px}
 #message.error{background:#fceaea;color:#9a3030}
 @media(min-width:650px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style></head><body>
-<header><h1>ActLog</h1><span style="font-size:13px;opacity:.8">ローカル版 v1</span></header>
+<header><h1>ActLog</h1><span style="font-size:13px;opacity:.8">ローカル版 v1.1</span></header>
 <main>
 <div id="message" role="status">読み込み中...</div>
 <section class="panel"><div class="flex" style="justify-content:space-between"><h2>今日の活動</h2><span id="date" class="muted"></span></div>
-<div id="activities" class="grid"></div><p class="muted">活動ボタンを押すと、1回記録します。</p>
-<div class="flex"><input id="newActivity" maxlength="40" placeholder="活動項目を追加"><button id="addActivity" class="secondary">項目を追加</button></div>
+<div id="activities" class="grid"></div><p class="muted">活動ボタンを押すと、10分加算します。</p>
+<div class="flex"><input id="newActivity" maxlength="40" placeholder="活動項目を追加"><button id="addActivity" class="secondary">項目を追加</button></div><details id="manage"><summary>活動項目の名前変更・削除</summary><div id="activityManage"></div></details>
+</section>
+<section class="panel"><h2>学習・活動時間の推移</h2>
+<div class="chart-filters"><label for="period">期間</label><select id="period"><option value="7">直近7日</option><option value="30">直近30日</option></select>
+<label for="chartActivity">項目</label><select id="chartActivity"><option value="all">全項目</option></select></div>
+<p id="summary"></p><div id="chart" class="chart" aria-label="日別活動時間の棒グラフ"></div>
+<p class="muted">棒の高さはその日の合計時間です。グラフは今日までを表示します。</p>
 </section>
 <section class="panel"><h2>メモ付きで記録</h2>
 <label for="select">活動</label><select id="select"></select>
@@ -36,7 +53,7 @@ textarea{min-height:65px;resize:vertical}label{display:block;font-size:13px;marg
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-let activities=[],logs=[],working=false;
+let activities=[],logs=[],stats=[],working=false;
 const today=()=>new Date().toLocaleDateString("sv-SE");
 function notice(text,error=false){$("message").textContent=text;$("message").classList.toggle("error",error)}
 async function api(path,options={}){
@@ -47,7 +64,7 @@ async function api(path,options={}){
 }
 function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
 async function load(){
- activities=await api("/api/activities");logs=await api("/api/logs");render();notice("PC内に自動保存します。");
+ [activities,logs,stats]=await Promise.all([api("/api/activities"),api("/api/logs"),api("/api/stats")]);render();notice("PC内に自動保存します。");
 }
 async function act(callback){
  if(working)return;working=true;document.querySelectorAll("button").forEach(b=>b.disabled=true);
@@ -58,34 +75,83 @@ async function post(path,obj,method="POST"){return api(path,{method,body:JSON.st
 function render(){
  $("date").textContent=new Date().toLocaleDateString("ja-JP");
  $("activities").replaceChildren();$("select").replaceChildren();
- const counts={};for(const l of logs)if(new Date(l.timestamp).toLocaleDateString("sv-SE")===today())counts[l.activity_id]=(counts[l.activity_id]||0)+l.quantity;
+ const counts={};for(const l of stats)if(l.day===today())counts[l.activity_id]=(counts[l.activity_id]||0)+l.minutes;
  for(const a of activities){
-  const b=node("button",a.name,"activity");b.append(node("small","今日 "+(counts[a.id]||0)+" 回"));
-  b.onclick=()=>act(()=>post("/api/logs",{activity_id:a.id,quantity:1}));$("activities").append(b);
+  const b=node("button",a.name,"activity");b.append(node("small","＋10分 ／ 今日 "+(counts[a.id]||0)+"分"));
+  b.onclick=()=>act(()=>post("/api/logs",{activity_id:a.id,minutes:10}));$("activities").append(b);
   const opt=node("option",a.name);opt.value=a.id;$("select").append(opt);
  }
+ renderManage();renderChart();
  $("logs").replaceChildren();
  if(!logs.length)$("logs").append(node("p","まだ記録はありません。","muted"));
  for(const l of logs){
   const row=node("div",undefined,"entry"),body=node("div"),actions=node("div",undefined,"flex");
-  body.append(node("strong",l.activity+" ×"+l.quantity),
+  body.append(node("strong",l.activity+" "+l.minutes+"分"),
     node("small",new Date(l.timestamp).toLocaleString("ja-JP")));
   if(l.note)body.append(node("div",l.note));
   const edit=node("button","編集","secondary"),del=node("button","削除","danger");
   edit.onclick=()=>{
    const note=prompt("メモを編集",l.note);if(note===null)return;
-   const raw=prompt("回数（1～999）",String(l.quantity));if(raw===null)return;
-   const quantity=Number(raw);
-   act(()=>post("/api/logs/"+l.id,{note,quantity},"PATCH"));
+   const raw=prompt("時間（分）",String(l.minutes));if(raw===null)return;
+   const minutes=Number(raw);
+   act(()=>post("/api/logs/"+l.id,{note,minutes},"PATCH"));
   };
   del.onclick=()=>{if(confirm("この記録を削除しますか？"))act(()=>api("/api/logs/"+l.id,{method:"DELETE"}))};
   actions.append(edit,del);row.append(body,actions);$("logs").append(row);
  }
 }
+
+function renderManage(){
+ const box=$("activityManage");box.replaceChildren();
+ for(const a of activities){
+  const row=node("div",undefined,"manage-item"),name=node("span",a.name),buttons=node("div",undefined,"flex");
+  const rename=node("button","名前変更","secondary"),remove=node("button","削除","danger");
+  rename.onclick=()=>{
+   const changed=prompt("新しい活動名",a.name);
+   if(changed!==null&&changed.trim()!==a.name)act(()=>post("/api/activities/"+a.id,{name:changed.trim()},"PATCH"));
+  };
+  remove.onclick=()=>{
+   if(confirm("「"+a.name+"」を削除しますか？\n履歴がある場合は削除できません。"))
+    act(()=>api("/api/activities/"+a.id,{method:"DELETE"}));
+  };
+  buttons.append(rename,remove);row.append(name,buttons);box.append(row);
+ }
+ const current=$("chartActivity").value;
+ $("chartActivity").replaceChildren();
+ const all=node("option","全項目");all.value="all";$("chartActivity").append(all);
+ for(const a of activities){const opt=node("option",a.name);opt.value=String(a.id);$("chartActivity").append(opt)}
+ if([...$("chartActivity").options].some(o=>o.value===current))$("chartActivity").value=current;
+}
+function renderChart(){
+ const days=Number($("period").value),choice=$("chartActivity").value;
+ const byDate=new Map();
+ for(const entry of stats){
+  if(choice!=="all"&&String(entry.activity_id)!==choice)continue;
+  byDate.set(entry.day,(byDate.get(entry.day)||0)+entry.minutes);
+ }
+ const dates=[];
+ const base=new Date();base.setHours(12,0,0,0);
+ for(let n=days-1;n>=0;n--){const d=new Date(base);d.setDate(d.getDate()-n);dates.push(d.toLocaleDateString("sv-SE"))}
+ const values=dates.map(d=>byDate.get(d)||0),total=values.reduce((a,b)=>a+b,0),max=Math.max(10,...values);
+ $("summary").textContent="合計 "+(total/60).toFixed(1)+"時間（"+total+"分） ／ 1日平均 "+Math.round(total/days)+"分";
+ const chart=$("chart");chart.replaceChildren();
+ dates.forEach((d,i)=>{
+  const col=node("div",undefined,"chart-col"),value=values[i];
+  const bar=node("div",undefined,value?"bar":"bar bar-zero");
+  bar.style.height=value?Math.max(3,value/max*142)+"px":"2px";
+  bar.title=d+" : "+value+"分";
+  const label=node("small",days===7?d.slice(5):String(Number(d.slice(8))));
+  if(days===7||i%5===0||i===days-1)col.append(node("span",value?String(value):""));
+  else col.append(node("span"," "));
+  col.append(bar,label);chart.append(col);
+ });
+}
 $("addActivity").onclick=()=>{const name=$("newActivity").value.trim();if(!name)return;act(async()=>{await post("/api/activities",{name});$("newActivity").value=""})};
+$("period").onchange=renderChart;
+$("chartActivity").onchange=renderChart;
 $("save").onclick=()=>act(async()=>{
  const activity_id=Number($("select").value);if(!activity_id)throw Error("活動を選択してください");
- await post("/api/logs",{activity_id,note:$("note").value,quantity:1});$("note").value="";
+ await post("/api/logs",{activity_id,note:$("note").value,minutes:10});$("note").value="";
 });
 $("refresh").onclick=()=>act(async()=>{});
 $("export").onclick=async()=>{
