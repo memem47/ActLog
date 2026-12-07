@@ -28,9 +28,40 @@ textarea{min-height:65px;resize:vertical}label{display:block;font-size:13px;marg
 .chart-filters select{width:auto;max-width:100%}.entry strong,.entry small{display:block}.entry small{color:#69798f;margin-top:4px}
 #message{padding:11px 14px;margin-bottom:14px;background:#e7f3e9;color:#27583a;border-radius:9px}
 #message.error{background:#fceaea;color:#9a3030}
-@media(min-width:650px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* Compact desktop layout: show activity buttons and a full weekly chart together. */
+@media(min-width:600px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+header{padding-top:9px;padding-bottom:9px}
+header h1{font-size:20px}
+main{padding-top:9px;padding-bottom:30px}
+.panel{padding:11px 14px;margin-bottom:9px;border-radius:11px}
+h2{font-size:16px;margin-bottom:7px}
+.grid{gap:7px}
+button{padding:7px 10px;min-height:34px;border-radius:8px}
+.activity{min-height:52px;padding:7px 10px;font-size:13px}
+.activity small{font-size:11px;margin-top:2px;line-height:1.25}
+.flex{gap:7px}
+input,textarea,select{padding:7px 9px}
+#message{padding:7px 12px;margin-bottom:9px;font-size:13px}
+#activities + p{margin:6px 0;font-size:11px}
+#manage{margin-top:6px;font-size:12px}
+.chart{padding:0;overflow-x:auto}
+.chart svg{height:auto;min-width:0;max-height:186px}
+.legend{gap:4px 11px;margin-top:4px}
+.legend-item{font-size:11px}
+#summary{margin:7px 0 4px;font-size:13px}
+.chart-filters{gap:5px}
+.chart-filters label{margin:0}
+.chart-filters select{padding:5px 7px;font-size:12px;min-height:30px}
+#chart + #legend + p{font-size:11px;margin:4px 0 0}
+@media(max-width:599px){
+  .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .activity{padding:7px;font-size:12px}
+  .activity small{font-size:10px}
+  .panel{padding:10px}
+}
+@media(max-width:390px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head><body>
-<header><h1>ActLog</h1><span style="font-size:13px;opacity:.8">ローカル版 v1.2</span></header>
+<header><h1>ActLog</h1><span style="font-size:13px;opacity:.8">ローカル版 v1.3</span></header>
 <main>
 <div id="message" role="status">読み込み中...</div>
 <section class="panel"><div class="flex" style="justify-content:space-between"><h2>今日の活動</h2><span id="date" class="muted"></span></div>
@@ -154,8 +185,8 @@ function renderChart(){
    for(const [key,val] of Object.entries(attrs))el.setAttribute(key,String(val));
    return el;
  }
- const gap=days===7?28:13,barWidth=days===7?56:19;
- const left=44,right=16,top=24,bottom=33,plotHeight=205;
+ const gap=days===7?18:8,barWidth=days===7?40:15;
+ const left=38,right=9,top=12,bottom=23,plotHeight=145;
  const width=left+right+days*barWidth+(days-1)*gap,height=top+plotHeight+bottom;
  const svg=svgEl("svg",{viewBox:`0 0 ${width} ${height}`,width, height,
    "aria-label":days+"日分の活動時間の積み上げ棒グラフ"});
