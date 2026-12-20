@@ -1,0 +1,18 @@
+name: ActLog tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  unittest:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check Python syntax
+        run: python -m compileall -q app.py sync_store.py
+      - name: Test file synchronization and migration
+        run: python -m unittest discover -s tests -v
