@@ -17,6 +17,7 @@ from sync_store import SharedStore, initialize_device, get_settings, save_settin
 BASE = Path(__file__).resolve().parent
 DATA = BASE / "data"
 DB = DATA / "actlog.sqlite3"
+LOCAL_SETTINGS = Path(os.environ.get("LOCALAPPDATA", str(DATA))) / "ActLog"
 HOST, PORT = "127.0.0.1", 8765
 LOCK = threading.RLock()
 DEFAULTS = ["英語音読", "リスニング", "AI学習", "英作文", "開発", "読書", "運動"]
@@ -73,7 +74,7 @@ def rows(sql, args=()):
 
 
 def store_or_none():
-    config = get_settings(DATA)
+    config = get_settings(LOCAL_SETTINGS)
     return SharedStore(config["shared_dir"], DEVICE_ID) if config else None
 
 
@@ -132,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         try:
             if path == "/api/settings":
-                config = get_settings(DATA)
+                config = get_settings(LOCAL_SETTINGS)
                 return self.json_response({
                     "mode": "shared" if config else "local",
                     "shared_dir": config["shared_dir"] if config else "",
@@ -206,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
             body = {} if method == "DELETE" else self.body_json()
             with LOCK:
                 if path == "/api/settings" and method == "POST":
-                    if get_settings(DATA):
+                    if get_settings(LOCAL_SETTINGS):
                         raise ValueError("共有フォルダ設定済みです。別の場所への変更はデータ分岐を防ぐため停止しています。")
                     raw = body.get("shared_dir")
                     if not isinstance(raw, str) or not raw.strip():
@@ -218,8 +219,8 @@ class Handler(BaseHTTPRequestHandler):
                     if folder == DATA.resolve() or folder == BASE.resolve() or BASE.resolve() in folder.parents:
                         raise ValueError("コードやローカルdataと別のOneDriveフォルダを指定してください")
                     shared = SharedStore(folder, DEVICE_ID)
-                    migrated = shared.legacy_import(DB, DATA)
-                    save_settings(DATA, folder)
+                    migrated = shared.legacy_import(DB, LOCAL_SETTINGS)
+                    save_settings(LOCAL_SETTINGS, folder)
                     return self.json_response({"ok": True, **migrated})
 
                 shared = store_or_none()
@@ -318,11 +319,12 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     global DEVICE_ID
     initialize()
-    DEVICE_ID = initialize_device(DATA)
+    LOCAL_SETTINGS.mkdir(parents=True, exist_ok=True)
+    DEVICE_ID = initialize_device(LOCAL_SETTINGS)
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True
     print(f"ActLog: http://{HOST}:{PORT}/")
-    config = get_settings(DATA)
+    config = get_settings(LOCAL_SETTINGS)
     print("モード:", "OneDrive共有" if config else "ローカルSQLite")
     print("SQLite旧記録:", DB)
     print("終了: Ctrl+C")
