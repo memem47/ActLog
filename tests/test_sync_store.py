@@ -2,6 +2,7 @@
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 import uuid
 from pathlib import Path
 
@@ -22,7 +23,7 @@ class SyncStoreTests(unittest.TestCase):
         self.pc1 = SharedStore(self.share, str(uuid.uuid4()))
         self.pc2 = SharedStore(self.share, str(uuid.uuid4()))
         self.db = self.root / "old.sqlite3"
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db:
             db.executescript("""
             CREATE TABLE activities(id INTEGER PRIMARY KEY,name TEXT,sort_order INTEGER);
             CREATE TABLE logs(id INTEGER PRIMARY KEY,activity_id INTEGER,
@@ -32,6 +33,7 @@ class SyncStoreTests(unittest.TestCase):
             INSERT INTO logs VALUES(1,1,'2026-12-01T01:00:00+00:00','旧記録',1,20);
             INSERT INTO logs VALUES(2,2,'2026-12-02T01:00:00+00:00','練習',1,10);
             """)
+            db.commit()
 
     def test_import_and_join_without_duplicate_history(self):
         result = self.pc1.legacy_import(self.db, self.data1)
