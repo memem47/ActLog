@@ -10,6 +10,7 @@ import os
 import sqlite3
 import uuid
 from collections import defaultdict
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -161,7 +162,7 @@ class SharedStore:
         if not sqlite_file.exists():
             marker.write_text("no legacy database", encoding="utf-8")
             return {"imported": 0, "already_imported": False}
-        with sqlite3.connect(sqlite_file) as db:
+        with closing(sqlite3.connect(sqlite_file)) as db:
             db.row_factory = sqlite3.Row
             if not db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='logs'").fetchone():
                 marker.write_text("no legacy tables", encoding="utf-8")
