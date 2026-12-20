@@ -60,9 +60,26 @@ input,textarea,select{padding:7px 9px}
   .panel{padding:10px}
 }
 @media(max-width:390px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.sync-panel{border-color:#bdcee5;background:#f7faff}
+.sync-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sync-line input{flex:1;min-width:230px}
+#syncInfo{font-size:12px;color:#4b637f}
+#syncInfo strong{color:#255d9d}
+#sharedSetup{margin-top:8px}
+#sharedSetup summary{cursor:pointer;color:#255d9d;font-size:13px}
+#syncMessage{font-size:12px;color:#794f24;margin:5px 0}
 </style></head><body>
-<header><h1>ActLog</h1><span style="font-size:13px;opacity:.8">ローカル版 v1.3</span></header>
+<header><h1>ActLog</h1><span style="font-size:13px;opacity:.8">複数PC対応 v1.4</span></header>
 <main>
+<section class="panel sync-panel">
+  <div class="sync-line"><strong>データ保存先</strong><span id="syncInfo">確認中...</span></div>
+  <details id="sharedSetup"><summary>OneDrive共有フォルダを設定する（初回のみ）</summary>
+    <p class="muted">先にOneDrive内に「ActLogData」フォルダを作成し、エクスプローラーで絶対パスをコピーしてください。既存のSQLite記録は1回だけ移行し、元のデータは残します。</p>
+    <div class="sync-line"><input id="sharedPath" placeholder="例：C:\\Users\\ユーザー\\OneDrive\\ActLogData"><button id="applyShared">共有を開始</button></div>
+    <p id="syncMessage">Microsoft APIや追加ログインは使いません。OneDrive同期が完了するまでは別PCに反映されません。</p>
+  </details>
+</section>
 <div id="message" role="status">読み込み中...</div>
 <section class="panel"><div class="flex" style="justify-content:space-between"><h2>今日の活動</h2><span id="date" class="muted"></span></div>
 <div id="activities" class="grid"></div><p class="muted">活動ボタンを押すと、10分加算します。</p>
@@ -83,7 +100,7 @@ input,textarea,select{padding:7px 9px}
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-let activities=[],logs=[],stats=[],working=false;
+let activities=[],logs=[],stats=[],working=false,syncSettings=null;
 const today=()=>new Date().toLocaleDateString("sv-SE");
 function notice(text,error=false){$("message").textContent=text;$("message").classList.toggle("error",error)}
 async function api(path,options={}){
@@ -94,8 +111,31 @@ async function api(path,options={}){
 }
 function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
 async function load(){
- [activities,logs,stats]=await Promise.all([api("/api/activities"),api("/api/logs"),api("/api/stats")]);render();notice("PC内に自動保存します。");
+ [syncSettings,activities,logs,stats]=await Promise.all([
+   api("/api/settings"),api("/api/activities"),api("/api/logs"),api("/api/stats")]);
+ render();renderSync();
+ notice(syncSettings.mode==="shared"?"OneDrive同期フォルダへ保存します。クラウド反映はOneDriveの状態を確認してください。":"PC内に自動保存します。");
 }
+function renderSync(){
+ if(syncSettings.mode==="shared"){
+   $("syncInfo").textContent="OneDrive共有： "+syncSettings.shared_dir;
+   $("sharedSetup").hidden=true;
+ }else{
+   $("syncInfo").textContent="このPC内（SQLite）";
+   $("sharedSetup").hidden=false;
+ }
+}
+$("applyShared").onclick=()=>{
+ const shared_dir=$("sharedPath").value.trim();
+ if(!shared_dir)return notice("OneDrive共有フォルダのパスを入力してください。",true);
+ if(!confirm("既存の記録をOneDriveの共有フォルダへ移行します。\n移行前にOneDriveの同期完了を確認し、旧SQLiteをバックアップしてください。\n続行しますか？"))return;
+ act(async()=>{
+   const result=await post("/api/settings",{shared_dir});
+   $("syncMessage").textContent="移行した過去の記録："+result.imported+"件。OneDriveの同期完了後、PC②で同じフォルダを設定してください。";
+ });
+};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!working)load().catch(e=>notice(e.message,true))});
+setInterval(()=>{if(!document.hidden&&!working&&syncSettings?.mode==="shared")load().catch(e=>notice(e.message,true))},30000);
 async function act(callback){
  if(working)return;working=true;document.querySelectorAll("button").forEach(b=>b.disabled=true);
  try{await callback();await load()}catch(e){notice(e.message,true)}
@@ -105,7 +145,7 @@ async function post(path,obj,method="POST"){return api(path,{method,body:JSON.st
 function render(){
  $("date").textContent=new Date().toLocaleDateString("ja-JP");
  $("activities").replaceChildren();$("select").replaceChildren();
- const counts={};for(const l of stats)if(l.day===today())counts[l.activity_id]=(counts[l.activity_id]||0)+l.minutes;
+ const counts={};for(const l of stats)if(l.day===today())counts[String(l.activity_id)]=(counts[String(l.activity_id)]||0)+l.minutes;
  for(const a of activities){
   const b=node("button",a.name,"activity");b.append(node("small","＋10分 ／ 今日 "+(counts[a.id]||0)+"分"));
   b.onclick=()=>act(()=>post("/api/logs",{activity_id:a.id,minutes:10}));$("activities").append(b);
@@ -163,10 +203,10 @@ function renderChart(){
  const dayMap=new Map(dates.map(d=>[d,new Map()]));
  for(const entry of stats){
    const m=dayMap.get(entry.day);
-   if(m&&visible.some(a=>a.id===entry.activity_id))
-     m.set(entry.activity_id,(m.get(entry.activity_id)||0)+entry.minutes);
+   if(m&&visible.some(a=>String(a.id)===String(entry.activity_id)))
+     m.set(String(entry.activity_id),(m.get(String(entry.activity_id))||0)+entry.minutes);
  }
- const values=dates.map(d=>visible.map(a=>dayMap.get(d).get(a.id)||0));
+ const values=dates.map(d=>visible.map(a=>dayMap.get(d).get(String(a.id))||0));
  const totals=values.map(row=>row.reduce((sum,n)=>sum+n,0));
  const total=totals.reduce((sum,n)=>sum+n,0),max=Math.max(10,...totals);
  $("summary").textContent="合計 "+(total/60).toFixed(1)+"時間（"+total+"分） ／ 1日平均 "+Math.round(total/days)+"分";
@@ -236,7 +276,7 @@ $("addActivity").onclick=()=>{const name=$("newActivity").value.trim();if(!name)
 $("period").onchange=renderChart;
 $("chartActivity").onchange=renderChart;
 $("save").onclick=()=>act(async()=>{
- const activity_id=Number($("select").value);if(!activity_id)throw Error("活動を選択してください");
+ const activity_id=$("select").value;if(!activity_id)throw Error("活動を選択してください");
  await post("/api/logs",{activity_id,note:$("note").value,minutes:10});$("note").value="";
 });
 $("refresh").onclick=()=>act(async()=>{});
