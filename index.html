@@ -132,7 +132,7 @@ $("applyShared").onclick=()=>{
  if(!confirm("既存の記録をOneDriveの共有フォルダへ移行します。\n移行前にOneDriveの同期完了を確認し、旧SQLiteをバックアップしてください。\n続行しますか？"))return;
  act(async()=>{
    const result=await post("/api/settings",{shared_dir,join_existing:$("joinExisting").checked});
-   $("syncMessage").textContent="(result.joined?"既存の共有記録に参加しました。":"移行した過去の記録："+result.imported+"件。OneDrive同期完了を確認してください。")";
+   $("syncMessage").textContent=result.joined?"既存の共有記録に参加しました。":"移行した過去の記録："+result.imported+"件。OneDrive同期完了を確認してください。";
  });
 };
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!working)load().catch(e=>notice(e.message,true))});
