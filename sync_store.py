@@ -150,9 +150,12 @@ class SharedStore:
         folder_key = str(uuid.uuid5(uuid.NAMESPACE_URL, str(self.root.resolve())))
         marker = device_data_dir / ("import-" + folder_key + ".txt")
         if not manifest.is_file():
-            manifest.write_text(json.dumps({"format":"ActLogEventLog","version":1}, ensure_ascii=False), encoding="utf-8")
+            manifest.write_text(json.dumps({"format":"ActLogEventLog","version":1,
+                                            "origin_device": self.device_id}, ensure_ascii=False), encoding="utf-8")
         elif not marker.exists():
-            raise ValueError("既存の共有フォルダです。PC②以降として参加する場合は、そのチェックを入れてください。")
+            owner = json.loads(manifest.read_text(encoding="utf-8")).get("origin_device")
+            if owner != self.device_id:
+                raise ValueError("既存の共有フォルダです。PC②以降は「既存共有へ参加」にチェックしてください。")
         if marker.exists():
             return {"imported": 0, "already_imported": True}
         if not sqlite_file.exists():
