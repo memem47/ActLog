@@ -140,9 +140,19 @@ class SharedStore:
         return [{"day": d, "activity_id": a, "activity": names.get(a, "(削除された活動)"), "minutes": minutes}
                 for (d, a), minutes in sorted(totals.items())]
 
-    def legacy_import(self, sqlite_file, device_data_dir):
-        """Run only on explicit setup; deterministic event IDs make retries idempotent."""
-        marker = device_data_dir / "shared_import_done.txt"
+    def legacy_import(self, sqlite_file, device_data_dir, *, join_existing=False):
+        """First PC imports SQLite history; later PCs join existing events."""
+        manifest = self.root / "actlog_manifest.json"
+        if join_existing:
+            if not manifest.is_file() or not self.events.is_dir() or not any(self.events.glob("*/*.json")):
+                raise ValueError("共有記録がまだありません。PC①のOneDrive同期完了後にもう一度実行してください。")
+            return {"imported": 0, "joined": True, "already_imported": False}
+        folder_key = str(uuid.uuid5(uuid.NAMESPACE_URL, str(self.root.resolve())))
+        marker = device_data_dir / ("import-" + folder_key + ".txt")
+        if not manifest.is_file():
+            manifest.write_text(json.dumps({"format":"ActLogEventLog","version":1}, ensure_ascii=False), encoding="utf-8")
+        elif not marker.exists():
+            raise ValueError("既存の共有フォルダです。PC②以降として参加する場合は、そのチェックを入れてください。")
         if marker.exists():
             return {"imported": 0, "already_imported": True}
         if not sqlite_file.exists():
