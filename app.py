@@ -219,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
                     if folder == DATA.resolve() or folder == BASE.resolve() or BASE.resolve() in folder.parents:
                         raise ValueError("コードやローカルdataと別のOneDriveフォルダを指定してください")
                     shared = SharedStore(folder, DEVICE_ID)
-                    migrated = shared.legacy_import(DB, LOCAL_SETTINGS)
+                    migrated = shared.legacy_import(DB, LOCAL_SETTINGS, join_existing=body.get("join_existing") is True)
                     save_settings(LOCAL_SETTINGS, folder)
                     return self.json_response({"ok": True, **migrated})
 
