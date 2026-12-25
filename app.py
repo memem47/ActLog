@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import uuid
 import webbrowser
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -95,6 +95,27 @@ def validate_note(value):
         raise ValueError("メモは1000文字以下にしてください")
     return value
 
+
+JST = timezone(timedelta(hours=9))
+
+def entry_timestamp(value):
+    """Convert a selected date to a UTC timestamp; prior days use noon JST."""
+    current = datetime.now(JST)
+    if value is None:
+        return current.astimezone(timezone.utc).isoformat()
+    if not isinstance(value, str) or len(value) != 10:
+        raise ValueError("記録日はYYYY-MM-DD形式で指定してください")
+    try:
+        selected = date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("正しい日付を指定してください") from exc
+    if selected.isoformat() != value:
+        raise ValueError("記録日はYYYY-MM-DD形式で指定してください")
+    if selected > current.date():
+        raise ValueError("未来の日付には記録できません")
+    if selected == current.date():
+        return current.astimezone(timezone.utc).isoformat()
+    return datetime(selected.year, selected.month, selected.day, 12, tzinfo=JST).astimezone(timezone.utc).isoformat()
 
 def validate_id(value):
     try:
@@ -260,7 +281,7 @@ class Handler(BaseHTTPRequestHandler):
             if ident not in by_act:
                 raise ValueError("活動項目が見つかりません")
             shared.write("log.create", str(uuid.uuid4()), {
-                "activity_id": ident, "timestamp": datetime.now(timezone.utc).isoformat(),
+                "activity_id": ident, "timestamp": entry_timestamp(body.get("date")),
                 "note": validate_note(body.get("note", "")),
                 "minutes": validate_minutes(body.get("minutes", 10))
             })
@@ -299,7 +320,7 @@ class Handler(BaseHTTPRequestHandler):
             elif method == "POST" and path == "/api/logs":
                 ident = validate_id(body.get("activity_id"))
                 db.execute("INSERT INTO logs(activity_id,timestamp,note,quantity,minutes) VALUES(?,?,?,?,?)",
-                           (ident, datetime.now(timezone.utc).isoformat(),
+                           (ident, entry_timestamp(body.get("date")),
                             validate_note(body.get("note", "")), 1, validate_minutes(body.get("minutes", 10))))
             elif method in ("PATCH", "DELETE") and path.startswith("/api/logs/"):
                 ident = validate_id(path.removeprefix("/api/logs/"))
