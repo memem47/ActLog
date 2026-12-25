@@ -69,8 +69,14 @@ input,textarea,select{padding:7px 9px}
 #sharedSetup{margin-top:8px}
 #sharedSetup summary{cursor:pointer;color:#255d9d;font-size:13px}
 #syncMessage{font-size:12px;color:#794f24;margin:5px 0}
+.entry-date-picker{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 10px}
+.entry-date-picker label{margin:0;font-weight:600}
+.entry-date-picker input[type=date]{width:148px;min-height:34px;padding:5px 7px}
+.entry-date-picker button{background:#edf2fa;color:#244365}
+.entry-date-picker button.active{background:#205fba;color:white}
+#dateHint{color:#687b91;font-size:12px}
 </style></head><body>
-<header><h1>ActLog</h1><span style="font-size:13px;opacity:.8">複数PC対応 v1.4</span></header>
+<header><h1>ActLog</h1><span style="font-size:13px;opacity:.8">複数PC対応 v1.5</span></header>
 <main>
 <section class="panel sync-panel">
   <div class="sync-line"><strong>データ保存先</strong><span id="syncInfo">確認中...</span></div>
@@ -83,6 +89,13 @@ input,textarea,select{padding:7px 9px}
 </section>
 <div id="message" role="status">読み込み中...</div>
 <section class="panel"><div class="flex" style="justify-content:space-between"><h2>今日の活動</h2><span id="date" class="muted"></span></div>
+<div class="entry-date-picker">
+ <label for="entryDate">記録日</label>
+ <button id="dateToday" type="button">今日</button>
+ <button id="dateYesterday" type="button">昨日</button>
+ <input id="entryDate" type="date" aria-label="活動の記録日">
+ <span id="dateHint"></span>
+</div>
 <div id="activities" class="grid"></div><p class="muted">活動ボタンを押すと、10分加算します。</p>
 <div class="flex"><input id="newActivity" maxlength="40" placeholder="活動項目を追加"><button id="addActivity" class="secondary">項目を追加</button></div><details id="manage"><summary>活動項目の名前変更・削除</summary><div id="activityManage"></div></details>
 </section>
@@ -102,6 +115,24 @@ input,textarea,select{padding:7px 9px}
 "use strict";
 const $=id=>document.getElementById(id);
 let activities=[],logs=[],stats=[],working=false,syncSettings=null;
+let selectedDate=null;
+function dateKey(date){const y=date.getFullYear(),m=String(date.getMonth()+1).padStart(2,"0"),d=String(date.getDate()).padStart(2,"0");return y+"-"+m+"-"+d;}
+function yesterday(){const d=new Date();d.setDate(d.getDate()-1);return dateKey(d)}
+function currentEntryDate(){return selectedDate||dateKey(new Date())}
+function chooseDate(value){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||value>dateKey(new Date())){notice("過去または今日の日付を選択してください。",true);return}
+ selectedDate=value;
+ $("entryDate").value=value;
+ $("entryDate").max=dateKey(new Date());
+ $("dateToday").classList.toggle("active",value===dateKey(new Date()));
+ $("dateYesterday").classList.toggle("active",value===yesterday());
+ $("dateHint").textContent=value===dateKey(new Date())?"本日の記録":value===yesterday()?"昨日の記録":"指定した日の記録";
+ if(activities.length)render();
+}
+$("dateToday").onclick=()=>chooseDate(dateKey(new Date()));
+$("dateYesterday").onclick=()=>chooseDate(yesterday());
+$("entryDate").onchange=()=>chooseDate($("entryDate").value);
+chooseDate(dateKey(new Date()));
 const today=()=>new Date().toLocaleDateString("sv-SE");
 function notice(text,error=false){$("message").textContent=text;$("message").classList.toggle("error",error)}
 async function api(path,options={}){
@@ -144,12 +175,17 @@ async function act(callback){
 }
 async function post(path,obj,method="POST"){return api(path,{method,body:JSON.stringify(obj)})}
 function render(){
- $("date").textContent=new Date().toLocaleDateString("ja-JP");
+ $("date").textContent=currentEntryDate().replaceAll("-","/");
  $("activities").replaceChildren();$("select").replaceChildren();
- const counts={};for(const l of stats)if(l.day===today())counts[String(l.activity_id)]=(counts[String(l.activity_id)]||0)+l.minutes;
+ const counts={};
+ // stats is limited to 30 days; full history is used for dates older than that.
+ for(const l of logs){
+   if(dateKey(new Date(l.timestamp))===currentEntryDate())
+     counts[String(l.activity_id)]=(counts[String(l.activity_id)]||0)+l.minutes;
+ }
  for(const a of activities){
-  const b=node("button",a.name,"activity");b.append(node("small","＋10分 ／ 今日 "+(counts[a.id]||0)+"分"));
-  b.onclick=()=>act(()=>post("/api/logs",{activity_id:a.id,minutes:10}));$("activities").append(b);
+  const b=node("button",a.name,"activity");b.append(node("small","＋10分 ／ 選択日 "+(counts[a.id]||0)+"分"));
+  b.onclick=()=>act(()=>post("/api/logs",{activity_id:a.id,minutes:10,date:currentEntryDate()}));$("activities").append(b);
   const opt=node("option",a.name);opt.value=a.id;$("select").append(opt);
  }
  renderManage();renderChart();
@@ -278,7 +314,7 @@ $("period").onchange=renderChart;
 $("chartActivity").onchange=renderChart;
 $("save").onclick=()=>act(async()=>{
  const activity_id=$("select").value;if(!activity_id)throw Error("活動を選択してください");
- await post("/api/logs",{activity_id,note:$("note").value,minutes:10});$("note").value="";
+ await post("/api/logs",{activity_id,note:$("note").value,minutes:10,date:currentEntryDate()});$("note").value="";
 });
 $("refresh").onclick=()=>act(async()=>{});
 $("export").onclick=async()=>{
