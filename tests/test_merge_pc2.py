@@ -1,7 +1,9 @@
 """Integration tests for PC2-priority merge without contacting OneDrive."""
 from __future__ import annotations
 
+import io
 import sqlite3
+from unittest.mock import patch
 import tempfile
 import unittest
 import uuid
@@ -14,6 +16,9 @@ from sync_store import SharedStore
 
 class MergeTests(unittest.TestCase):
     def setUp(self):
+        capture = patch("sys.stdout", new_callable=io.StringIO)
+        capture.start()
+        self.addCleanup(capture.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
